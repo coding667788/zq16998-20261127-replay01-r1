@@ -1,0 +1,60 @@
+{
+  "schema": "guardmerge/1.0",
+  "description": "Equivalent programs. The convergence node sees different masks: admin paths also set background, while all successful paths set the required mfa bit.",
+  "fields": [
+    {"name": "role", "values": ["admin", "user"]},
+    {"name": "mfa", "values": ["sms", "totp"]},
+    {"name": "background", "values": ["clear"]}
+  ],
+  "budget": 5,
+  "manifest": {
+    "required_verified": ["mfa"],
+    "required_approvals": ["security"]
+  },
+  "programs": {
+    "old": {
+      "entry": "role_check",
+      "nodes": [
+        {"id": "role_check", "kind": "eq", "field": "role", "value": "admin",
+         "then": "verify_background", "else": "verify_mfa_user"},
+        {"id": "verify_background", "kind": "verify", "field": "background",
+         "accept": ["clear"], "on_success": "verify_mfa_admin", "on_failure": "background_failed"},
+        {"id": "verify_mfa_admin", "kind": "verify", "field": "mfa",
+         "accept": ["sms", "totp"], "on_success": "join", "on_failure": "mfa_failed"},
+        {"id": "verify_mfa_user", "kind": "verify", "field": "mfa",
+         "accept": ["sms", "totp"], "on_success": "join", "on_failure": "mfa_failed"},
+        {"id": "join", "kind": "verified", "field": "mfa",
+         "then": "allow", "else": "deny_missing_mfa"},
+        {"id": "allow", "kind": "result", "decision": "allow", "approvals": ["security"]},
+        {"id": "deny_missing_mfa", "kind": "result", "decision": "deny"},
+        {"id": "mfa_failed", "kind": "result", "decision": "deny", "approvals": ["mfa-failure-recorded"]},
+        {"id": "background_failed", "kind": "result", "decision": "deny", "approvals": ["background-failure-recorded"]}
+      ]
+    },
+    "candidate": {
+      "entry": "c_role_check",
+      "nodes": [
+        {"id": "c_role_check", "kind": "eq", "field": "role", "value": "admin",
+         "then": "c_verify_background", "else": "c_verify_mfa_user"},
+        {"id": "c_verify_background", "kind": "verify", "field": "background",
+         "accept": ["clear"], "on_success": "c_verify_mfa_admin", "on_failure": "c_background_failed"},
+        {"id": "c_verify_mfa_admin", "kind": "verify", "field": "mfa",
+         "accept": ["totp", "sms"], "on_success": "c_join", "on_failure": "c_mfa_failed"},
+        {"id": "c_verify_mfa_user", "kind": "verify", "field": "mfa",
+         "accept": ["totp", "sms"], "on_success": "c_join", "on_failure": "c_mfa_failed"},
+        {"id": "c_join", "kind": "verified", "field": "mfa",
+         "then": "c_allow", "else": "c_deny_missing_mfa"},
+        {"id": "c_allow", "kind": "result", "decision": "allow", "approvals": ["security"]},
+        {"id": "c_deny_missing_mfa", "kind": "result", "decision": "deny"},
+        {"id": "c_mfa_failed", "kind": "result", "decision": "deny", "approvals": ["mfa-failure-recorded"]},
+        {"id": "c_background_failed", "kind": "result", "decision": "deny", "approvals": ["background-failure-recorded"]}
+      ]
+    }
+  },
+  "queries": [
+    {"id": "all-legal", "fixed": {}},
+    {"id": "admin-budget-exact", "fixed": {"role": "admin", "background": "clear", "mfa": "totp"}, "budget": 5},
+    {"id": "admin-budget-short", "fixed": {"role": "admin", "background": "clear", "mfa": "totp"}, "budget": 4},
+    {"id": "user-budget-exact", "fixed": {"role": "user", "mfa": "sms"}, "budget": 4}
+  ]
+}

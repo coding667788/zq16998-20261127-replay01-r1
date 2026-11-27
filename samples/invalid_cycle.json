@@ -1,0 +1,23 @@
+{
+  "schema": "guardmerge/1.0",
+  "description": "Invalid sample: a -> b -> a is a cycle.",
+  "fields": [
+    {"name": "f", "values": ["x"]}
+  ],
+  "programs": {
+    "old": {
+      "entry": "a",
+      "nodes": [
+        {"id": "a", "kind": "eq", "field": "f", "value": "x", "then": "b", "else": "deny"},
+        {"id": "b", "kind": "eq", "field": "f", "value": "x", "then": "a", "else": "deny"},
+        {"id": "deny", "kind": "result", "decision": "deny"}
+      ]
+    },
+    "candidate": {
+      "entry": "deny",
+      "nodes": [
+        {"id": "deny", "kind": "result", "decision": "deny"}
+      ]
+    }
+  }
+}

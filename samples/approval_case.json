@@ -1,0 +1,149 @@
+{
+  "schema": "guardmerge/1.0",
+  "description": "Synthetic approval graph: converging paths carry different mfa verification bits.",
+  "fields": [
+    {"name": "role", "values": ["admin", "auditor", "user"]},
+    {"name": "mfa", "values": ["sms", "totp"]},
+    {"name": "region", "values": ["cn", "us"]}
+  ],
+  "value_order": "lexicographic",
+  "absent_position": "first",
+  "budget": 4,
+  "manifest": {
+    "required_verified": ["mfa"],
+    "required_approvals": ["security"]
+  },
+  "legal_inputs": {
+    "implications": [
+      {
+        "name": "admin-totp",
+        "if": {"field": "role", "value": "admin"},
+        "then": {"field": "mfa", "value": "totp"}
+      }
+    ],
+    "mutex": [
+      {
+        "name": "no-auditor-us",
+        "literals": [
+          {"field": "role", "value": "auditor"},
+          {"field": "region", "value": "us"}
+        ]
+      }
+    ]
+  },
+  "programs": {
+    "old": {
+      "entry": "role_eq_admin",
+      "nodes": [
+        {
+          "id": "role_eq_admin",
+          "kind": "eq",
+          "field": "role",
+          "value": "admin",
+          "then": "verify_mfa",
+          "else": "join_mfa_check"
+        },
+        {
+          "id": "verify_mfa",
+          "kind": "verify",
+          "field": "mfa",
+          "step": "trusted-mfa-table",
+          "table": {"totp": true, "sms": false},
+          "on_success": "join_mfa_check",
+          "on_failure": "mfa_failed_leaf"
+        },
+        {
+          "id": "join_mfa_check",
+          "kind": "verified",
+          "field": "mfa",
+          "then": "allow_security",
+          "else": "deny_missing_mfa"
+        },
+        {
+          "id": "allow_security",
+          "kind": "result",
+          "decision": "allow",
+          "approvals": ["security"]
+        },
+        {
+          "id": "deny_missing_mfa",
+          "kind": "result",
+          "decision": "deny",
+          "approvals": []
+        },
+        {
+          "id": "mfa_failed_leaf",
+          "kind": "result",
+          "decision": "deny",
+          "approvals": ["retry-hint"]
+        }
+      ]
+    },
+    "candidate": {
+      "entry": "role_eq_admin",
+      "nodes": [
+        {
+          "id": "role_eq_admin",
+          "kind": "eq",
+          "field": "role",
+          "value": "admin",
+          "then": "verify_mfa",
+          "else": "join_mfa_check"
+        },
+        {
+          "id": "verify_mfa",
+          "kind": "verify",
+          "field": "mfa",
+          "table": {"totp": "pass", "sms": "fail"},
+          "on_success": "join_mfa_check",
+          "on_failure": "mfa_failed_leaf"
+        },
+        {
+          "id": "join_mfa_check",
+          "kind": "verified",
+          "field": "mfa",
+          "then": "allow_security",
+          "else": "candidate_allow_without_mfa"
+        },
+        {
+          "id": "allow_security",
+          "kind": "result",
+          "decision": "allow",
+          "approvals": ["security"]
+        },
+        {
+          "id": "candidate_allow_without_mfa",
+          "kind": "result",
+          "decision": "allow",
+          "approvals": ["helpdesk"]
+        },
+        {
+          "id": "mfa_failed_leaf",
+          "kind": "result",
+          "decision": "deny",
+          "approvals": ["retry-hint"]
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "id": "all-legal-inputs",
+      "fixed": {}
+    },
+    {
+      "id": "admins",
+      "fixed": {"role": "admin"}
+    },
+    {
+      "id": "budget-exact-boundary",
+      "fixed": {"role": "admin", "mfa": "totp"},
+      "budget": 4
+    },
+    {
+      "id": "budget-one-step-short",
+      "fixed": {"role": "admin", "mfa": "totp"},
+      "budget": 3
+    }
+  ]
+}
